@@ -50,11 +50,17 @@ for db in ${DATABASES[@]}; do
   echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run 1/4"
   # The v2 jobs resume from a manifest and derived tables built with dbt v1.
   "${DBT_INITIAL_RUN:-dbt}" run --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 243, snowplow__enable_cwv: false}' --target "$db" || exit 1
+  if [[ -n "${DBT_INITIAL_RUN:-}" ]]; then
+    dbt run-operation assert_upgrade_manifest --args '{"expected_day":"2021-03-02"}' --target "$db" || exit 1
+  fi
 
   for i in {2..4}
   do
     echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run $i/4"
     eval "dbt run --vars '{snowplow__enable_cwv: false}' --target $db" || exit 1;
+    if [[ -n "${DBT_INITIAL_RUN:-}" && $i == 2 ]]; then
+      dbt run-operation assert_upgrade_manifest --args '{"expected_day":"2021-03-04"}' --target "$db" || exit 1
+    fi
   done
 
   echo "Snowplow unified integration tests: Test models"
