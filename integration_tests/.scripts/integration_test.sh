@@ -59,6 +59,17 @@ for db in ${DATABASES[@]}; do
     echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run $i/4"
     eval "dbt run --vars '{snowplow__enable_cwv: false}' --target $db" || exit 1;
     if [[ -n "${DBT_INITIAL_RUN:-}" && $i == 2 ]]; then
+      if [[ $db == databricks && -f logs/query_log.sql ]]; then
+        # Emit the metadata query family without printing the warehouse SQL.
+        awk '{
+          line = tolower($0)
+          gsub(/[`"]/, "", line)
+          if (line ~ /system\.information_schema\.tables/) uc++
+          if (line ~ /show table extended/) hive++
+        } END {
+          print "Databricks table lookups: system.information_schema.tables=" uc+0 ", SHOW TABLE EXTENDED=" hive+0
+        }' logs/query_log.sql
+      fi
       dbt run-operation assert_upgrade_manifest --args '{"expected_day":"2021-03-04"}' --target "$db" || exit 1
     fi
   done
