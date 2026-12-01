@@ -5,29 +5,24 @@ and you may not use this file except in compliance with the Snowplow Personal an
 You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 at https://docs.snowplow.io/personal-and-academic-license-1.0/
 #}
 
-{# The four-batch fixture reaches March 2 on v1 and March 4 on the first v2 increment. #}
-{% macro assert_upgrade_manifest(expected_day) %}
-    {% set manifest = ref('snowplow_unified_incremental_manifest') %}
-    {% if target.type == 'databricks' %}
-        {% set relation = adapter.get_relation(database=manifest.database, schema=manifest.schema, identifier=manifest.identifier, needs_information=true) %}
-        {% do log('Databricks manifest relation type: ' ~ (relation.type if relation is not none else 'missing'), info=true) %}
-        {% set history = run_query('describe history ' ~ manifest ~ ' limit 6') %}
-        {% for operation in history.columns['operation'].values() %}
-            {% do log('Databricks manifest operation: ' ~ operation, info=true) %}
-        {% endfor %}
-    {% endif %}
+{# Compare stored timestamps in SQL so each adapter handles its native timestamp type. #}
+{% macro assert_upgrade_manifest(expected_timestamp) %}
     {% set query %}
-        select model, cast(min(last_success) as date), count(*)
-        from {{ manifest }}
+        select
+            model,
+            min(last_success),
+            count(*),
+            case when min(last_success) = cast('{{ expected_timestamp }}' as {{ dbt.type_timestamp() }}) then 1 else 0 end
+        from {{ ref('snowplow_unified_incremental_manifest') }}
         where model in ('snowplow_unified_views', 'snowplow_unified_sessions', 'snowplow_unified_users')
         group by model
         order by model
     {% endset %}
     {% set rows = run_query(query).rows %}
-    {% for model, processed_day, row_count in rows %}
-        {% do log(model ~ ' last processed ' ~ processed_day, info=true) %}
-        {% if row_count != 1 or processed_day | string != expected_day %}
-            {% do exceptions.raise_compiler_error('Expected one manifest entry for ' ~ model ~ ' on ' ~ expected_day ~ ', found ' ~ row_count ~ ' on ' ~ processed_day) %}
+    {% for model, last_success, row_count, matches_expected in rows %}
+        {% do log(model ~ ' last processed ' ~ last_success, info=true) %}
+        {% if row_count != 1 or matches_expected != 1 %}
+            {% do exceptions.raise_compiler_error('Expected one manifest entry for ' ~ model ~ ' at ' ~ expected_timestamp ~ ', found ' ~ row_count ~ ' at ' ~ last_success) %}
         {% endif %}
     {% endfor %}
     {% if rows | length != 3 %}

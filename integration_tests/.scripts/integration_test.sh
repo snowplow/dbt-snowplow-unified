@@ -51,7 +51,7 @@ for db in ${DATABASES[@]}; do
   # The v2 jobs resume from a manifest and derived tables built with dbt v1.
   "${DBT_INITIAL_RUN:-dbt}" run --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 243, snowplow__enable_cwv: false}' --target "$db" || exit 1
   if [[ -n "${DBT_INITIAL_RUN:-}" ]]; then
-    dbt run-operation assert_upgrade_manifest --args '{"expected_day":"2021-03-02"}' --target "$db" || exit 1
+    dbt run-operation assert_upgrade_manifest --args '{"expected_timestamp":"2021-03-02 23:57:07.557"}' --target "$db" || exit 1
   fi
 
   for i in {2..4}
@@ -59,18 +59,7 @@ for db in ${DATABASES[@]}; do
     echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run $i/4"
     eval "dbt run --vars '{snowplow__enable_cwv: false}' --target $db" || exit 1;
     if [[ -n "${DBT_INITIAL_RUN:-}" && $i == 2 ]]; then
-      if [[ $db == databricks && -f logs/query_log.sql ]]; then
-        # Emit the metadata query family without printing the warehouse SQL.
-        awk '{
-          line = tolower($0)
-          gsub(/[`"]/, "", line)
-          if (line ~ /system\.information_schema\.tables/) uc++
-          if (line ~ /show table extended/) hive++
-        } END {
-          print "Databricks table lookups: system.information_schema.tables=" uc+0 ", SHOW TABLE EXTENDED=" hive+0
-        }' logs/query_log.sql
-      fi
-      dbt run-operation assert_upgrade_manifest --args '{"expected_day":"2021-03-04"}' --target "$db" || exit 1
+      dbt run-operation assert_upgrade_manifest --args '{"expected_timestamp":"2021-03-04 22:59:29.753"}' --target "$db" || exit 1
     fi
   done
 
