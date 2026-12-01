@@ -349,6 +349,12 @@ seeds:
           root_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           root_tstamp: timestamp
           elapsed_time: float
+      snowplow_unified_cwv:
+        +column_types:
+          root_tstamp: timestamp
+      snowplow_unified_session_context:
+        +column_types:
+          first_event_timestamp: timestamp
       snowplow_unified_spider_context:
         +enabled: "{{ (target.type in ['redshift', 'postgres']) | as_bool() }}"
       snowplow_unified_ua_context:
