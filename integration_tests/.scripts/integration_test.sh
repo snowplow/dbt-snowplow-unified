@@ -26,8 +26,11 @@ for db in ${DATABASES[@]}; do
   echo "Snowplow unified integration tests: Seeding data"
   eval "dbt seed --full-refresh --target $db" || exit 1;
 
+  # The package reads this fixture by its warehouse name, so dbt cannot order its first build.
+  dbt run --select snowplow_unified_events_stg --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+
   echo "Snowplow unified integration tests: Try run without data"
-  eval "dbt run --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 1, snowplow__enable_cwv: false, snowplow__start_date: 2010-01-01}' --target $db" || exit 1;
+  eval "dbt run --full-refresh --exclude snowplow_unified_events_stg --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 1, snowplow__enable_cwv: false, snowplow__start_date: 2010-01-01}' --target $db" || exit 1;
 
   echo "Snowplow unified integration tests: Try run without data for browser_context_2 only enabled"
   eval "dbt run --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__enable_browser_context: false, snowplow__enable_browser_context_2: true, snowplow__backfill_limit_days: 1, snowplow__enable_cwv: false, snowplow__start_date: 2010-01-01}' --target $db" || exit 1;
