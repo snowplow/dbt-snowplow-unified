@@ -2,7 +2,7 @@ snowplow-unified x.x.x (xxxx-xx-xx)
 ---------------------------------------
 
 ## Fixes
-- Match existing sessions by `session_identifier` when a late event changes `start_tstamp` (#146). The final sessions upsert can scan more of the destination table. Existing duplicate session IDs may still need repair.
+- Match existing sessions by `session_identifier` and views by `view_id` when a late event changes `start_tstamp` (#146). These upserts can scan more of the destination tables. Existing duplicate IDs may still need repair.
 
 snowplow-unified 1.0.1 (2026-10-13)
 ---------------------------------------
