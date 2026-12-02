@@ -5,6 +5,7 @@ and you may not use this file except in compliance with the Snowplow Personal an
 You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 at https://docs.snowplow.io/personal-and-academic-license-1.0/
 #}
 
+{# A late page or screen view can move the start of an existing view_id. #}
 {{ config(
     materialized="incremental", 
     on_schema_change="append_new_columns", 
@@ -29,7 +30,7 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
       'delta.autoOptimize.optimizeWrite' : 'true',
       'delta.autoOptimize.autoCompact' : 'true'
     }, 
-    meta={'upsert_date_key': 'start_tstamp', 'snowplow_optimize': true}
+    meta={'upsert_date_key': 'start_tstamp', 'snowplow_optimize': false}
 ) }}
 
 
