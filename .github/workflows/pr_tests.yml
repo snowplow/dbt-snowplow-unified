@@ -63,7 +63,7 @@ jobs:
   pr_tests:
     name: pr_tests
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.warehouse == 'spark_iceberg' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     defaults:
       run:
         # Run tests from integration_tests sub dir
