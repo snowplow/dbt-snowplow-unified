@@ -15,6 +15,9 @@ env:
   AWS_REGION : "eu-west-1"
   AWS_ROLE_ARN: "arn:aws:iam::719197435995:role/DbtSparkTestingActions"
 
+  # Spark cleanup drops tables in every Glue namespace with this prefix.
+  SPARK_SCHEMA: gh_sp_unified_dbt_1
+
   # Set profiles.yml directory
   DBT_PROFILES_DIR: ./ci
 
