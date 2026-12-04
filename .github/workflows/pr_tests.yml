@@ -215,6 +215,10 @@ jobs:
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
 
+      - name: Create Spark test schemas
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        run: dbt run-operation create_spark_test_schemas --target ${{ matrix.warehouse }}
+
       - name: Run tests
         run: ./.scripts/integration_test.sh -d ${{matrix.warehouse}}
 
