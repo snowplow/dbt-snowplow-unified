@@ -1,3 +1,9 @@
+snowplow-unified 1.0.3 (2026-12-03)
+---------------------------------------
+
+## Fixes
+- Show the description of `snowplow_unified_consent_totals.implicit_consent` in generated dbt documentation (#122).
+
 snowplow-unified 1.0.2 (2026-11-05)
 ---------------------------------------
 
