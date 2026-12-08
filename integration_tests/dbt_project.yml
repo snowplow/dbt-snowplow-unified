@@ -349,6 +349,12 @@ seeds:
           root_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           root_tstamp: timestamp
           elapsed_time: float
+      snowplow_unified_cwv:
+        +column_types:
+          root_tstamp: timestamp
+      snowplow_unified_session_context:
+        +column_types:
+          first_event_timestamp: timestamp
       snowplow_unified_spider_context:
         +enabled: "{{ (target.type in ['redshift', 'postgres']) | as_bool() }}"
       snowplow_unified_ua_context:
@@ -524,7 +530,7 @@ seeds:
           ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       bigquery:
         +enabled: "{{ target.type == 'bigquery' | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_bigquery:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -584,14 +590,14 @@ seeds:
             ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       spark:
         +enabled: "{{ target.type == 'spark' | as_bool() }}"
-        snowplow_unified_web_vital_measurements_expected:
+        snowplow_unified_web_vital_measurements_expected_spark:
           +column_types:
             lcp_75p: decimal(19,4)
             fid_75p: decimal(19,4)
             cls_75p: decimal(19,4)
             ttfb_75p: decimal(19,4)
             inp_75p: decimal(19,4)
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_spark:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -660,14 +666,14 @@ seeds:
             first_geo__speed: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
       databricks:
         +enabled: "{{ (target.type in ['databricks']) | as_bool() }}"
-        snowplow_unified_web_vital_measurements_expected:
+        snowplow_unified_web_vital_measurements_expected_databricks:
           +column_types:
             lcp_75p: decimal(19,3)
             fid_75p: decimal(19,3)
             cls_75p: decimal(19,3)
             ttfb_75p: decimal(19,3)
             inp_75p: decimal(19,3)
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_databricks:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -736,7 +742,7 @@ seeds:
             geo__speed: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
       default:
         +enabled: "{{ (target.type in ['redshift', 'postgres']) | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_default:
           +column_types:
             app_id: varchar
             start_tstamp: timestamp
@@ -795,7 +801,7 @@ seeds:
             ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       snowflake:
         +enabled: "{{ target.type == 'snowflake' | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_snowflake:
           +column_types:
             app_id: varchar
             start_tstamp: timestamp

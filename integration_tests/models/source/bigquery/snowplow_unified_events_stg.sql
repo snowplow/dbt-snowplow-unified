@@ -5,7 +5,11 @@ and you may not use this file except in compliance with the Snowplow Personal an
 You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 at https://docs.snowplow.io/personal-and-academic-license-1.0/
 #}
 
-{# CWV tests run on a different source dataset, this is an easy way to hack them together. #}
+{# The standard, Web Vitals and mobile fixtures replace this table with different columns. #}
+{% if dbt_version.split('.')[0] | int >= 2 %}
+  {{ config(sync={'schema_refresh_interval': '0s'}) }}
+{% endif %}
+
 {% if not var("snowplow__enable_cwv", false) and not var("snowplow__enable_screen_summary_context", false) %}
 
   -- page view context is given as json string in csv. Extract array from json
