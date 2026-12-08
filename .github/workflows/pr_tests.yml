@@ -213,7 +213,7 @@ jobs:
     
       - name: Open Redshift tunnel
         if: matrix.warehouse == 'redshift'
-        uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@25639dfa05fdc516588737a71f54c5bcb5d90da3
+        uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@08c5a00dbcd11da6d05c3491b0ffc8b1a5b4083d
 
       - name: "Pre-test: Drop ci schemas"
         if: ${{ matrix.warehouse != 'bigquery' }}
