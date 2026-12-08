@@ -15,6 +15,9 @@ env:
   AWS_REGION : "eu-west-1"
   AWS_ROLE_ARN: "arn:aws:iam::719197435995:role/DbtSparkTestingActions"
 
+  # Spark cleanup drops tables in every Glue namespace with this prefix.
+  SPARK_SCHEMA: gh_sp_unified_dbt_1
+
   # Set profiles.yml directory
   DBT_PROFILES_DIR: ./ci
 
@@ -110,13 +113,6 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_SNOWPLOWCI_READ_USERNAME }}
           password: ${{ secrets.DOCKERHUB_SNOWPLOWCI_READ_PASSWORD }}
-      - name: configure aws credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          role-duration-seconds: 10800
-          role-session-name: dbt-pr-tests-${{ github.run_number }}
-          aws-region: ${{ env.AWS_REGION }}
       - name: Set warehouse variables
         id: set_warehouse
         run: |
@@ -169,7 +165,21 @@ jobs:
           sudo chmod +x /usr/local/bin/docker-compose
 
       
-      - name: Build and start Spark cluster
+      - name: Pull Spark image
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        working-directory: .github/workflows/spark_deployment
+        run: docker-compose pull
+
+      - name: Configure AWS credentials for Spark
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-duration-seconds: 10800
+          role-session-name: dbt-pr-tests-${{ github.run_number }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Start Spark cluster
         working-directory: .github/workflows/spark_deployment
         run: |
           docker-compose up -d
@@ -246,6 +256,10 @@ jobs:
         if: ${{ matrix.warehouse != 'bigquery' }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
+
+      - name: Create Spark test schemas
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        run: dbt run-operation create_spark_test_schemas --target ${{ matrix.warehouse }}
 
       - name: Run tests
         run: ./.scripts/integration_test.sh -d ${{matrix.warehouse}}

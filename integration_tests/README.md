@@ -31,7 +31,10 @@ Supported warehouses (should be the same as your target in your profile.yml):
 - snowflake
 - databricks
 - postgres
+- spark_iceberg
 - all (iterates through all supported warehouses)
+
+When using the checked-in Spark profile, set `SPARK_SCHEMA` to a literal prefix reserved for your tests because cleanup drops tables in every Glue schema with that prefix.
 
 Good-to-knows:
 
