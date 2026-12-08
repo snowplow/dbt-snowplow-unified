@@ -6,6 +6,7 @@ on:
 concurrency: dbt_integration_tests
 
 permissions:
+  contents: read
   id-token: write   # This is required for requesting the JWT
 
 
@@ -27,11 +28,6 @@ env:
   REDSHIFT_TEST_PASS: ${{ secrets.REDSHIFT_TEST_PASS }}
   REDSHIFT_TEST_DBNAME: ${{ secrets.REDSHIFT_TEST_DBNAME }}
   REDSHIFT_TEST_PORT: ${{ secrets.REDSHIFT_TEST_PORT }}
-  # Redshift Serverless tunnel (platform-services: aws_production/redshift_dbt_ci)
-  REDSHIFT_AWS_REGION: "eu-central-1"
-  REDSHIFT_AWS_ROLE_ARN: "arn:aws:iam::793733611312:role/GithubActionsDbtRedshiftCi"
-  REDSHIFT_TUNNEL_INSTANCE_ID: "i-09f3ea0d9aff04a0c"
-  REDSHIFT_SSM_DOCUMENT: "DbtCiRedshiftPortForward"
 
   # BigQuery Connection
   BIGQUERY_TEST_DATABASE: ${{ secrets.BIGQUERY_TEST_DATABASE }}
@@ -80,7 +76,7 @@ jobs:
       fail-fast: false
       matrix:
         dbt_version: ["1.*"]
-        warehouse: ["postgres", "bigquery", "snowflake", "databricks", "redshift", "spark_iceberg"] # TODO: Add RS self-hosted runner
+        warehouse: ["postgres", "bigquery", "snowflake", "databricks", "redshift", "spark_iceberg"]
     services:
       postgres:
         image: postgres:latest
@@ -215,42 +211,9 @@ jobs:
           echo "Spark SQL did not become ready."
           exit 1
     
-      # Redshift Serverless is private (ITSM-4150). The runner gets short-lived AWS
-      # credentials via OIDC and opens an SSM port-forward to it on localhost:5439,
-      # so REDSHIFT_TEST_HOST is "localhost". The role can only start this tunnel.
-      - name: Configure AWS credentials for Redshift
-        if: ${{ env.WAREHOUSE_PLATFORM == 'redshift' }}
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ env.REDSHIFT_AWS_ROLE_ARN }}
-          role-session-name: dbt-pr-tests-redshift-${{ github.run_id }}
-          aws-region: ${{ env.REDSHIFT_AWS_REGION }}
-
-      - name: Install session-manager-plugin
-        if: ${{ env.WAREHOUSE_PLATFORM == 'redshift' }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          if ! command -v session-manager-plugin >/dev/null; then
-            curl -fsSL -o session-manager-plugin.deb \
-              "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb"
-            sudo dpkg -i session-manager-plugin.deb
-          fi
-          session-manager-plugin --version
-
       - name: Open Redshift tunnel
-        if: ${{ env.WAREHOUSE_PLATFORM == 'redshift' }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          nohup aws ssm start-session \
-            --target "$REDSHIFT_TUNNEL_INSTANCE_ID" \
-            --document-name "$REDSHIFT_SSM_DOCUMENT" \
-            --parameters "localPortNumber=${REDSHIFT_TEST_PORT}" \
-            > ssm-tunnel.log 2>&1 &
-          for i in $(seq 1 30); do
-            if nc -z localhost "$REDSHIFT_TEST_PORT"; then echo "Tunnel up"; exit 0; fi
-            sleep 2
-          done
-          echo "Tunnel did not open:"; cat ssm-tunnel.log; exit 1
+        if: matrix.warehouse == 'redshift'
+        uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@25639dfa05fdc516588737a71f54c5bcb5d90da3
 
       - name: "Pre-test: Drop ci schemas"
         if: ${{ matrix.warehouse != 'bigquery' }}
@@ -268,10 +231,6 @@ jobs:
         if: ${{ matrix.warehouse != 'bigquery' }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
-
-      - name: Redshift tunnel log on failure
-        if: ${{ failure() && env.WAREHOUSE_PLATFORM == 'redshift' }}
-        run: cat "${{ runner.temp }}/ssm-tunnel.log" || true
 
       - name: Spark logs on failure
         if: ${{ failure() && env.WAREHOUSE_PLATFORM == 'spark' }}
