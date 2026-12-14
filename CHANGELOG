@@ -1,3 +1,17 @@
+snowplow-unified 1.0.3 (2026-12-15)
+---------------------------------------
+
+## Fixes
+- Count distinct view IDs in `snowplow_unified_sessions.views` only on `page_view`, `page_ping` and `screen_view` events. Previously, other events carrying a view ID could inflate session and user view counts and cause a session to qualify as engaged (#143).
+- Show the description of `snowplow_unified_consent_totals.implicit_consent` in generated dbt documentation (#122).
+
+## Under the hood
+- Restore Spark integration testing on Ubuntu 24.04 with deferred AWS credentials and isolated Glue schemas (#149, #150), and fail CI when the late-context incremental run fails (#152).
+
+## Upgrading
+- Update `snowplow-unified` in `packages.yml` and run `dbt deps`. Incremental runs apply the correction as they process sessions. A page ping counts even if its page view is missing, so session view counts can still exceed the number of rows in `snowplow_unified_views`.
+- To correct historical counts and engagement flags, [refresh and backfill the affected models](https://docs.snowplow.io/docs/modeling-your-data/modeling-your-data-with-dbt/dbt-operation/full-or-partial-refreshes/#refresh-only-some-models-in-a-package), including their manifest entries. Rebuild `snowplow_unified_sessions` and, if enabled, `snowplow_unified_users`.
+
 snowplow-unified 1.0.2 (2026-11-05)
 ---------------------------------------
 
