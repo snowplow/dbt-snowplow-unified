@@ -105,6 +105,7 @@ jobs:
         env:
           DBT_VERSION: ${{ matrix.dbt_version }}
       - name: Configure Docker credentials
+        if: matrix.warehouse == 'spark_iceberg'
         uses: docker/login-action@v2
         with:
           username: ${{ secrets.DOCKERHUB_SNOWPLOWCI_READ_USERNAME }}
@@ -118,12 +119,6 @@ jobs:
           echo "WAREHOUSE_SPECIFIC=${WAREHOUSE_SPECIFIC}" >> $GITHUB_ENV
           echo "warehouse_platform=${WAREHOUSE_PLATFORM}" >> $GITHUB_OUTPUT
           echo "warehouse_specific=${WAREHOUSE_SPECIFIC}" >> $GITHUB_OUTPUT
-      # Remove '*' and replace '.' with '_' in DBT_VERSION & set as SCHEMA_SUFFIX.
-      # SCHEMA_SUFFIX allows us to run multiple versions of dbt in parallel without overwriting the output tables
-      - name: Set SCHEMA_SUFFIX env
-        run: echo "SCHEMA_SUFFIX=1" >> $GITHUB_ENV
-        env:
-          DBT_VERSION: ${{ matrix.dbt_version }}
 
       - name: Set DEFAULT_TARGET env
         run: |
@@ -155,16 +150,10 @@ jobs:
           pip install "dbt-core==${{ matrix.dbt_version }}" "$ADAPTER"
           dbt deps
       
-      - name: Install Docker Compose
-        run: |
-          sudo curl -L "https://github.com/docker/compose/releases/download/1.29.2/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-          sudo chmod +x /usr/local/bin/docker-compose
-
-      
       - name: Pull Spark image
         if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
         working-directory: .github/workflows/spark_deployment
-        run: docker-compose pull
+        run: docker compose pull
 
       - name: Configure AWS credentials for Spark
         if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
@@ -178,7 +167,7 @@ jobs:
       - name: Start Spark cluster
         working-directory: .github/workflows/spark_deployment
         run: |
-          docker-compose up -d
+          docker compose up -d
         if: ${{env.WAREHOUSE_PLATFORM == 'spark'}}
 
       - name: Wait for Spark SQL
@@ -236,5 +225,5 @@ jobs:
         if: ${{ failure() && env.WAREHOUSE_PLATFORM == 'spark' }}
         working-directory: .github/workflows/spark_deployment
         run: |
-          docker-compose ps
-          docker-compose logs --no-color --tail=200
+          docker compose ps
+          docker compose logs --no-color --tail=200

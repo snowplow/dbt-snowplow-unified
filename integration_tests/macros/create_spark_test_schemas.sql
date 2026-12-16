@@ -6,9 +6,11 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
 #}
 
 {% macro create_spark_test_schemas() %}
-  {# dbt seed lists model relations before the first model run; Glue requires those schemas to exist. #}
+  {# dbt seed lists model relations before the first model run, and parallel dbt test
+     writes to _dbt_test__audit; pre-creating namespaces prevents Glue races/missing-db errors. #}
   {% set schemas = graph.nodes.values() | map(attribute='schema') | list %}
-  {% for schema in ([target.schema] + schemas) | unique | sort %}
+  {% set required_schemas = [target.schema, target.schema ~ '_dbt_test__audit'] + schemas %}
+  {% for schema in required_schemas | unique | sort %}
     {% if schema == target.schema or schema.startswith(target.schema ~ '_') %}
       {% do adapter.create_schema(api.Relation.create(schema=schema)) %}
     {% endif %}
