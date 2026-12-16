@@ -80,6 +80,9 @@ jobs:
     services:
       postgres:
         image: postgres:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_SNOWPLOWCI_READ_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_SNOWPLOWCI_READ_PASSWORD }}
         env:
           POSTGRES_DB: ${{ secrets.POSTGRES_TEST_DBNAME }}
           POSTGRES_USER: ${{ secrets.POSTGRES_TEST_USER }}
@@ -207,6 +210,7 @@ jobs:
         uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@19bf9e10d51ab186bb54c07ac630a2ab785332f4
 
       - name: "Pre-test: Drop ci schemas"
+        id: pre_test_cleanup
         if: ${{ matrix.warehouse != 'bigquery' && env.WAREHOUSE_PLATFORM != 'spark' }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
@@ -271,7 +275,7 @@ jobs:
           dbt run --select +snowplow_unified_base_events_this_run --exclude path:models/source --vars '{snowplow__enable_cwv: false}' --target ${{ matrix.warehouse }}
 
       - name: "Post-test: Drop ci schemas"
-        if: ${{ !cancelled() && matrix.warehouse != 'bigquery' && (env.WAREHOUSE_PLATFORM != 'spark' || steps.start_spark_glue.outcome == 'success') }}
+        if: ${{ !cancelled() && matrix.warehouse != 'bigquery' && ((env.WAREHOUSE_PLATFORM == 'spark' && steps.start_spark_glue.outcome == 'success') || (env.WAREHOUSE_PLATFORM != 'spark' && steps.pre_test_cleanup.outcome == 'success')) }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
 
