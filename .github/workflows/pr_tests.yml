@@ -164,11 +164,13 @@ jobs:
           role-session-name: dbt-pr-tests-${{ github.run_number }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Start Spark cluster
+      - name: Start Spark cluster (local Iceberg catalog)
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
         working-directory: .github/workflows/spark_deployment
+        env:
+          SPARK_DEFAULT_CATALOG: local
         run: |
           docker compose up -d
-        if: ${{env.WAREHOUSE_PLATFORM == 'spark'}}
 
       - name: Wait for Spark SQL
         if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
@@ -205,7 +207,7 @@ jobs:
         uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@19bf9e10d51ab186bb54c07ac630a2ab785332f4
 
       - name: "Pre-test: Drop ci schemas"
-        if: ${{ matrix.warehouse != 'bigquery' }}
+        if: ${{ matrix.warehouse != 'bigquery' && env.WAREHOUSE_PLATFORM != 'spark' }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
 
@@ -216,8 +218,60 @@ jobs:
       - name: Run tests
         run: ./.scripts/integration_test.sh -d ${{matrix.warehouse}}
 
+      - name: Start Spark cluster (AWS Glue + S3 Iceberg smoke test)
+        id: start_spark_glue
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        working-directory: .github/workflows/spark_deployment
+        env:
+          SPARK_DEFAULT_CATALOG: glue
+        run: |
+          docker compose up -d --force-recreate
+
+      - name: Wait for Spark SQL (Glue)
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        run: |
+          for attempt in {1..12}; do
+            if timeout --kill-after=5s 15s python - <<'PY'
+          import os
+          from pyhive import hive
+
+          connection = hive.connect(
+              host=os.environ.get('SPARK_MASTER_HOST', 'localhost'),
+              port=10000,
+              username=os.environ.get('SPARK_USER', 'spark'),
+          )
+          try:
+              cursor = connection.cursor()
+              cursor.execute('SELECT 1')
+              assert cursor.fetchone() == (1,)
+          finally:
+              connection.close()
+          PY
+            then
+              echo "Spark SQL (Glue) is ready."
+              exit 0
+            fi
+            echo "Waiting for Spark SQL (Glue) (attempt ${attempt}/12)..."
+            sleep 5
+          done
+          echo "Spark SQL (Glue) did not become ready."
+          exit 1
+
+      - name: Run AWS Glue + S3 Iceberg smoke test
+        if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
+        run: |
+          dbt run-operation post_ci_cleanup --target ${{ matrix.warehouse }}
+          dbt run-operation create_spark_test_schemas --target ${{ matrix.warehouse }}
+          dbt seed --full-refresh --select snowplow_unified_events --target ${{ matrix.warehouse }}
+          catalog_vars=$(dbt --quiet ls --target "${{ matrix.warehouse }}" --resource-type seed --select snowplow_unified_events --output json --output-keys schema |
+            python -c 'import json, sys; print(json.dumps({"snowplow__atomic_schema": json.load(sys.stdin)["schema"]}))')
+          dbt docs generate --no-compile --target ${{ matrix.warehouse }} --vars "$catalog_vars"
+          dbt run --select snowplow_unified_events_stg --vars '{snowplow__enable_cwv: false}' --target ${{ matrix.warehouse }}
+          dbt run --full-refresh --select +snowplow_unified_base_events_this_run --exclude path:models/source --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 243, snowplow__enable_cwv: false}' --target ${{ matrix.warehouse }}
+          dbt run --select +snowplow_unified_base_events_this_run --exclude path:models/source --vars '{snowplow__enable_cwv: false}' --target ${{ matrix.warehouse }}
+
       - name: "Post-test: Drop ci schemas"
-        if: ${{ matrix.warehouse != 'bigquery' }}
+        if: ${{ !cancelled() && matrix.warehouse != 'bigquery' && (env.WAREHOUSE_PLATFORM != 'spark' || steps.start_spark_glue.outcome == 'success') }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
 
