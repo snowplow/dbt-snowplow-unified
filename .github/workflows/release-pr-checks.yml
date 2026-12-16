@@ -5,8 +5,14 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   check-release:
+    permissions:
+      contents: read
+      pull-requests: write
     if: startsWith(github.head_ref, 'release')
     runs-on: ubuntu-latest
 
