@@ -225,4 +225,4 @@ SELECT
 {% endif %}
     ,agg_test
 
-FROM {{ ref('snowplow_unified_sessions_expected') }}
+FROM {{ ref('snowplow_unified_sessions_expected_' ~ ('default' if target.type in ['postgres', 'redshift'] else target.type)) }}

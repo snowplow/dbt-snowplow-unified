@@ -59,6 +59,12 @@ macros:
     description: '{{ doc("macro_core_web_vital_pass_query") }}'
   - name: config_check
     description: '{{ doc("macro_config_check") }}'
+  - name: check_dbt_v2_support
+    description: '{{ doc("macro_check_dbt_v2_support") }}'
+    arguments:
+      - name: manifest_relation
+        type: relation
+        description: (Optional) Resolved relation for `snowplow_unified_incremental_manifest` to verify its destination catalog on Databricks. Default none
   - name: unify_fields_query
     description: '{{ doc("macro_unify_fields_query") }}'
   - name: app_context_fields
