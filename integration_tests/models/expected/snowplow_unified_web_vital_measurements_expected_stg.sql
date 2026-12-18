@@ -33,4 +33,4 @@ select
   inp_result,
   passed
 
-from {{ ref('snowplow_unified_web_vital_measurements_expected') }}
+from {{ ref('snowplow_unified_web_vital_measurements_expected_' ~ ('default' if target.type in ['postgres', 'redshift'] else target.type)) }}

@@ -26,7 +26,7 @@ The current version of the snowplow-unified package supports Snowflake, BigQuery
 
 - A dataset of web events from the [Snowplow JavaScript tracker][tracker-docs] must be available in the database.
 - Have the [`webPage` context][webpage-context] enabled.
-- dbt-core version 1.6.0 or greater
+- dbt Core 1.10.6+ (or dbt v2 / Fusion on Snowflake, BigQuery, and Databricks Unity Catalog)
 
 ### Installation
 

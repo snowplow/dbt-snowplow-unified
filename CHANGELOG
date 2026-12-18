@@ -1,3 +1,22 @@
+snowplow-unified 1.1.0 (2026-12-18)
+---------------------------------------
+
+## Summary
+This release adds dbt v2 (Fusion) support for Snowflake, BigQuery, and Databricks Unity Catalog, including a runtime `on-run-start` safety guard for legacy Databricks Hive Metastore and unsupported warehouses, with seamless incremental continuity from existing dbt Core 1.x tables and manifests.
+
+## Features
+- Support dbt v2 (Fusion) on Snowflake, BigQuery, and Databricks Unity Catalog by extending `require-dbt-version` to `[">=1.10.6", "<3.0.0"]` and requiring `snowplow_utils >=1.2.0` (#145).
+- Add an `on-run-start` safety guard (`snowplow_unified.check_dbt_v2_support`) that fails fast with an actionable error when running dbt v2 on unsupported warehouses (Redshift, Postgres, Spark) or on legacy Databricks Hive Metastore (`hive_metastore` / `spark_catalog`), where Fusion metadata discovery can miss existing incremental manifests and rewind checkpoints (#145).
+
+## Under the hood
+- Add dbt v2 CI integration jobs covering Core 1.x → Fusion 2.x incremental upgrades with all-model manifest checkpoint assertions on Snowflake, BigQuery, and Databricks Unity Catalog, plus offline and live guard tests (#145).
+- Optimize cross-warehouse integration test CI runtimes and Spark Iceberg cluster configuration (#154) and switch Redshift CI to the shared tunnel action (#153).
+
+## Upgrading
+- Update `snowplow-unified` to `1.1.0` (and `snowplow-utils` to `>=1.2.0`) in your `packages.yml` and run `dbt deps`.
+- **Existing dbt Core 1.x users on Snowflake, BigQuery, or Databricks Unity Catalog:** no full refresh or table rebuild is required — dbt v2 resumes incrementally from your existing derived tables and `snowplow_unified_incremental_manifest` checkpoints.
+- **Databricks Hive Metastore, Redshift, Postgres, and Spark users:** stay on dbt Core 1.x (or migrate Databricks to Unity Catalog before adopting dbt v2). Redshift dbt v2 support will be evaluated in a follow-up release.
+
 snowplow-unified 1.0.3 (2026-12-15)
 ---------------------------------------
 

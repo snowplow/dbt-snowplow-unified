@@ -77,6 +77,10 @@ jobs:
       matrix:
         dbt_version: ["1.*"]
         warehouse: ["postgres", "bigquery", "snowflake", "databricks", "redshift", "spark_iceberg"]
+        include:
+          - {dbt_version: "2.*", warehouse: bigquery}
+          - {dbt_version: "2.*", warehouse: snowflake}
+          - {dbt_version: "2.*", warehouse: databricks}
     services:
       postgres:
         image: postgres:latest
@@ -140,7 +144,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-${{ matrix.dbt_version }}-${{env.WAREHOUSE_PLATFORM}}
 
-      - name: Install dbt dependencies
+      - name: Install dbt v1 and warehouse adapter
+        if: matrix.dbt_version == '1.*'
         run: |
           pip install --upgrade pip wheel setuptools
           if [ "$WAREHOUSE_PLATFORM" = "spark" ]; then
@@ -151,8 +156,21 @@ jobs:
             ADAPTER="dbt-$WAREHOUSE_PLATFORM"
           fi
           pip install "dbt-core==${{ matrix.dbt_version }}" "$ADAPTER"
+
+      - name: Install dbt v2
+        if: matrix.dbt_version == '2.*'
+        run: |
+          python -m pip install "dbt==${{ matrix.dbt_version }}"
+          python -m venv "$RUNNER_TEMP/dbt-v1"
+          "$RUNNER_TEMP/dbt-v1/bin/pip" install "dbt-core>=1.10.6,<2" "dbt-$WAREHOUSE_PLATFORM<2"
+          echo "DBT_INITIAL_RUN=$RUNNER_TEMP/dbt-v1/bin/dbt" >> "$GITHUB_ENV"
+          echo "REQUIRE_V1_BOOTSTRAP=true" >> "$GITHUB_ENV"
+
+      - name: Install project packages
+        run: |
+          dbt --version
           dbt deps
-      
+
       - name: Pull Spark image
         if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
         working-directory: .github/workflows/spark_deployment
@@ -204,22 +222,66 @@ jobs:
           done
           echo "Spark SQL did not become ready."
           exit 1
-    
+
       - name: Open Redshift tunnel
         if: matrix.warehouse == 'redshift'
         uses: snowplow/dbt-snowplow-utils/.github/actions/setup-redshift@19bf9e10d51ab186bb54c07ac630a2ab785332f4
 
+      - name: Configure Databricks dbt v2 catalog
+        id: databricks_v2_catalog
+        if: ${{ matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks' }}
+        env:
+          RAW_DATABRICKS_TEST_CATALOG: ${{ vars.DATABRICKS_TEST_CATALOG || secrets.DATABRICKS_TEST_CATALOG }}
+        run: |
+          CATALOG="$(printf '%s' "$RAW_DATABRICKS_TEST_CATALOG" | tr -d '"`' | xargs)"
+          CATALOG_LOWER="$(printf '%s' "$CATALOG" | tr '[:upper:]' '[:lower:]')"
+          if [ -n "$CATALOG" ] && [ "$CATALOG_LOWER" != "hive_metastore" ] && [ "$CATALOG_LOWER" != "spark_catalog" ] && [ "$CATALOG_LOWER" != "none" ]; then
+            echo "DATABRICKS_TEST_CATALOG=$CATALOG" >> "$GITHUB_ENV"
+            echo "DATABRICKS_V2_UC_ENABLED=true" >> "$GITHUB_ENV"
+          else
+            echo "DATABRICKS_V2_UC_ENABLED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Verify Databricks Hive Metastore guard on dbt v2
+        if: ${{ matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks' }}
+        env:
+          DATABRICKS_TEST_CATALOG: hive_metastore
+        run: |
+          echo "Verifying that dbt v2 on Databricks hive_metastore fails fast in on-run-start before touching warehouse data."
+          set +e
+          output=$(dbt seed --target databricks 2>&1)
+          status=$?
+          set -e
+          echo "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "Expected dbt v2 on Databricks hive_metastore to fail with Snowplow guard error, but it succeeded."
+            exit 1
+          fi
+          echo "$output" | grep -Fq "Snowplow Error: dbt v2 (Fusion) is only supported on Databricks with Unity Catalog"
+          if [ "${DATABRICKS_V2_UC_ENABLED:-false}" != "true" ]; then
+            echo "### Databricks dbt v2" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Verified live \`hive_metastore\` \`on-run-start\` rejection on dbt v2." >> "$GITHUB_STEP_SUMMARY"
+            echo "- Full Databricks Unity Catalog migration suite was **not** executed because \`DATABRICKS_TEST_CATALOG\` is unset (or set to a legacy catalog)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: "Pre-test: Drop ci schemas"
         id: pre_test_cleanup
-        if: ${{ matrix.warehouse != 'bigquery' && env.WAREHOUSE_PLATFORM != 'spark' }}
+        if: ${{ matrix.warehouse != 'bigquery' && env.WAREHOUSE_PLATFORM != 'spark' && !(matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks') }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
+
+      - name: "Pre-test: Drop Databricks UC ci schemas"
+        id: pre_test_databricks_uc
+        if: ${{ matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks' && env.DATABRICKS_V2_UC_ENABLED == 'true' }}
+        run: |
+          dbt run-operation cleanup_databricks_uc_ci --target databricks
 
       - name: Create Spark test schemas
         if: ${{ env.WAREHOUSE_PLATFORM == 'spark' }}
         run: dbt run-operation create_spark_test_schemas --target ${{ matrix.warehouse }}
 
       - name: Run tests
+        if: ${{ !(matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks' && env.DATABRICKS_V2_UC_ENABLED != 'true') }}
         run: ./.scripts/integration_test.sh -d ${{matrix.warehouse}}
 
       - name: Start Spark cluster (AWS Glue + S3 Iceberg smoke test)
@@ -275,9 +337,14 @@ jobs:
           dbt run --select +snowplow_unified_base_events_this_run --exclude path:models/source --vars '{snowplow__enable_cwv: false}' --target ${{ matrix.warehouse }}
 
       - name: "Post-test: Drop ci schemas"
-        if: ${{ !cancelled() && matrix.warehouse != 'bigquery' && ((env.WAREHOUSE_PLATFORM == 'spark' && steps.start_spark_glue.outcome == 'success') || (env.WAREHOUSE_PLATFORM != 'spark' && steps.pre_test_cleanup.outcome == 'success')) }}
+        if: ${{ !cancelled() && matrix.warehouse != 'bigquery' && !(matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks') && ((env.WAREHOUSE_PLATFORM == 'spark' && steps.start_spark_glue.outcome == 'success') || (env.WAREHOUSE_PLATFORM != 'spark' && steps.pre_test_cleanup.outcome == 'success')) }}
         run: |
           dbt run-operation post_ci_cleanup --target ${{matrix.warehouse}}
+
+      - name: "Post-test: Drop Databricks UC ci schemas"
+        if: ${{ !cancelled() && steps.pre_test_databricks_uc.outcome == 'success' && matrix.dbt_version == '2.*' && matrix.warehouse == 'databricks' && env.DATABRICKS_V2_UC_ENABLED == 'true' }}
+        run: |
+          dbt run-operation cleanup_databricks_uc_ci --target databricks
 
       - name: Spark logs on failure
         if: ${{ failure() && env.WAREHOUSE_PLATFORM == 'spark' }}
@@ -285,3 +352,27 @@ jobs:
         run: |
           docker compose ps
           docker compose logs --no-color --tail=200
+
+  dbt_v2_guard_tests:
+    name: dbt_v2_guard_tests
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./integration_tests
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Python setup
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10.x"
+
+      - name: Install dbt v2
+        run: |
+          python -m pip install "dbt==2.*"
+          dbt --version
+
+      - name: Verify dbt v2 warehouse and Databricks catalog guard
+        run: ./.scripts/test_dbt_v2_guard.sh

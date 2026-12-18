@@ -80,14 +80,37 @@ for db in "${DATABASES[@]}"; do
   echo "Snowplow unified integration tests: Late enabled contexts test passed"
 
   echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run 1/3"
-  run_pkg_models --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 243, snowplow__enable_cwv: false}' --target "$db" || exit 1
+  if [[ "${REQUIRE_V1_BOOTSTRAP:-false}" == "true" ]]; then
+    if [[ -z "${DBT_INITIAL_RUN:-}" || ! -x "${DBT_INITIAL_RUN}" ]]; then
+      echo "ERROR: REQUIRE_V1_BOOTSTRAP=true but DBT_INITIAL_RUN is unset or not executable."
+      exit 1
+    fi
+    initial_version=$("${DBT_INITIAL_RUN}" --version 2>&1 || true)
+    if ! echo "$initial_version" | grep -Eq "installed:[[:space:]]*1\." || echo "$initial_version" | grep -Eq "^dbt 2\."; then
+      echo "ERROR: Expected DBT_INITIAL_RUN to be dbt Core 1.x, got:"
+      echo "$initial_version"
+      exit 1
+    fi
+  fi
+
+  # The v2 jobs resume from a manifest and derived tables built with dbt v1.
+  "${DBT_INITIAL_RUN:-dbt}" run --exclude path:models/source path:models/expected path:models/actual test_late_enabled_contexts --full-refresh --vars '{snowplow__allow_refresh: true, snowplow__backfill_limit_days: 243, snowplow__enable_cwv: false}' --target "$db" || exit 1
+  if [[ -n "${DBT_INITIAL_RUN:-}" ]]; then
+    dbt run-operation assert_upgrade_manifest --args '{"expected_timestamp":"2021-03-02 23:57:07.557"}' --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+  fi
 
   echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run 2/3"
   run_pkg_models --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+  if [[ -n "${DBT_INITIAL_RUN:-}" ]]; then
+    dbt run-operation assert_upgrade_manifest --args '{"expected_timestamp":"2021-03-04 22:59:29.753"}' --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+  fi
 
   # Final incremental idempotency run also builds expected_stg and actual models once right before dbt test.
   echo "Snowplow unified integration tests: Execute models (all contexts except for cwv) - run 3/3"
   dbt run --exclude path:models/source test_late_enabled_contexts --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+  if [[ -n "${DBT_INITIAL_RUN:-}" ]]; then
+    dbt run-operation assert_upgrade_manifest --args '{"expected_timestamp":"2021-03-04 22:59:29.753"}' --vars '{snowplow__enable_cwv: false}' --target "$db" || exit 1
+  fi
 
   echo "Snowplow unified integration tests: Test models"
   dbt test --exclude snowplow_unified_web_vital_measurements snowplow_unified_web_vital_measurements_actual snowplow_unified_web_vital_events_this_run snowplow_unified_views_mobile_screen_engagement_actual test_name:not_null --vars '{store_failures: true}' --target "$db" || exit 1

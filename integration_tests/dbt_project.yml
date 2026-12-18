@@ -1,5 +1,5 @@
 name: snowplow_unified_integration_tests
-version: 1.0.3
+version: 1.1.0
 config-version: 2
 profile: integration_tests
 dispatch:
@@ -69,7 +69,7 @@ vars:
     snowplow__screen_summary_context: snowplow_unified_screen_summary_context_stg
     snowplow__start_date: '2020-07-03'
     snowplow__backfill_limit_days: 2
-    snowplow__databricks_catalog: hive_metastore
+    snowplow__databricks_catalog: "{{ env_var('DATABRICKS_TEST_CATALOG', '') | trim or 'hive_metastore' }}"
     snowplow__enable_iab: true
     snowplow__enable_ua: true
     snowplow__enable_yauaa: true
@@ -349,6 +349,12 @@ seeds:
           root_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           root_tstamp: timestamp
           elapsed_time: float
+      snowplow_unified_cwv:
+        +column_types:
+          root_tstamp: timestamp
+      snowplow_unified_session_context:
+        +column_types:
+          first_event_timestamp: timestamp
       snowplow_unified_spider_context:
         +enabled: "{{ (target.type in ['redshift', 'postgres']) | as_bool() }}"
       snowplow_unified_ua_context:
@@ -524,7 +530,7 @@ seeds:
           ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       bigquery:
         +enabled: "{{ target.type == 'bigquery' | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_bigquery:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -584,14 +590,14 @@ seeds:
             ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       spark:
         +enabled: "{{ target.type == 'spark' | as_bool() }}"
-        snowplow_unified_web_vital_measurements_expected:
+        snowplow_unified_web_vital_measurements_expected_spark:
           +column_types:
             lcp_75p: decimal(19,4)
             fid_75p: decimal(19,4)
             cls_75p: decimal(19,4)
             ttfb_75p: decimal(19,4)
             inp_75p: decimal(19,4)
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_spark:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -660,14 +666,14 @@ seeds:
             first_geo__speed: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
       databricks:
         +enabled: "{{ (target.type in ['databricks']) | as_bool() }}"
-        snowplow_unified_web_vital_measurements_expected:
+        snowplow_unified_web_vital_measurements_expected_databricks:
           +column_types:
             lcp_75p: decimal(19,3)
             fid_75p: decimal(19,3)
             cls_75p: decimal(19,3)
             ttfb_75p: decimal(19,3)
             inp_75p: decimal(19,3)
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_databricks:
           +column_types:
             app_id: string
             start_tstamp: timestamp
@@ -727,16 +733,16 @@ seeds:
             ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
             geo_longitude: "{{ 'double' if target.type in ['databricks', 'spark'] else 'float' }}"
             geo_latitude: "{{ 'double' if target.type in ['databricks', 'spark'] else 'float' }}"
-            geo__altitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__altitude_accuracy: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__bearing: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__latitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__latitude_longitude_accuracy: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__longitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
-            geo__speed: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__altitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__altitude_accuracy: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__bearing: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__latitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__latitude_longitude_accuracy: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__longitude: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
+            first_geo__speed: "{{ 'double' if target.type in ['spark', 'databricks'] else 'float' }}"
       default:
         +enabled: "{{ (target.type in ['redshift', 'postgres']) | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_default:
           +column_types:
             app_id: varchar
             start_tstamp: timestamp
@@ -795,7 +801,7 @@ seeds:
             ua__device_family: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
       snowflake:
         +enabled: "{{ target.type == 'snowflake' | as_bool() }}"
-        snowplow_unified_sessions_expected:
+        snowplow_unified_sessions_expected_snowflake:
           +column_types:
             app_id: varchar
             start_tstamp: timestamp
