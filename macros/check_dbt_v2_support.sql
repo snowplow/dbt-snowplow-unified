@@ -17,14 +17,14 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
     {{ return('') }}
   {% endif %}
 
-  {% set supported_v2_warehouses = ['snowflake', 'bigquery', 'databricks'] %}
+  {% set supported_v2_warehouses = ['snowflake', 'bigquery', 'databricks', 'redshift'] %}
   {% set target_type = (target.type if target.type is defined and target.type is not none else '') | string | trim | lower %}
 
   {% if target_type not in supported_v2_warehouses %}
     {{ exceptions.raise_compiler_error(
       "Snowplow Error: dbt v2 (Fusion) is not currently supported by snowplow_unified on '"
       ~ (target_type if target_type else 'unknown')
-      ~ "'. Supported warehouses on dbt v2 are Snowflake, BigQuery, and Databricks (Unity Catalog only). "
+      ~ "'. Supported warehouses on dbt v2 are Snowflake, BigQuery, Databricks (Unity Catalog only), and Redshift. "
       ~ "Please run snowplow_unified on dbt Core 1.x for '"
       ~ (target_type if target_type else 'unknown')
       ~ "'."

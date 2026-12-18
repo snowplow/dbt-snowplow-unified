@@ -81,6 +81,7 @@ jobs:
           - {dbt_version: "2.*", warehouse: bigquery}
           - {dbt_version: "2.*", warehouse: snowflake}
           - {dbt_version: "2.*", warehouse: databricks}
+          - {dbt_version: "2.*", warehouse: redshift}
     services:
       postgres:
         image: postgres:latest
@@ -162,7 +163,12 @@ jobs:
         run: |
           python -m pip install "dbt==${{ matrix.dbt_version }}"
           python -m venv "$RUNNER_TEMP/dbt-v1"
-          "$RUNNER_TEMP/dbt-v1/bin/pip" install "dbt-core>=1.10.6,<2" "dbt-$WAREHOUSE_PLATFORM<2"
+          if [ "$WAREHOUSE_PLATFORM" = "redshift" ]; then
+            V1_ADAPTER="dbt-redshift>=1.10.0,<2"
+          else
+            V1_ADAPTER="dbt-$WAREHOUSE_PLATFORM<2"
+          fi
+          "$RUNNER_TEMP/dbt-v1/bin/pip" install "dbt-core>=1.10.6,<2" "$V1_ADAPTER"
           echo "DBT_INITIAL_RUN=$RUNNER_TEMP/dbt-v1/bin/dbt" >> "$GITHUB_ENV"
           echo "REQUIRE_V1_BOOTSTRAP=true" >> "$GITHUB_ENV"
 
