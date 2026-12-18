@@ -28,7 +28,7 @@ integration_tests:
       schema: dummy_schema
       threads: 1
 
-    redshift_unsupported:
+    redshift_valid:
       type: redshift
       host: localhost
       user: dummy_user
@@ -236,13 +236,6 @@ assert_fails_with \
   "Snowplow Error: dbt v2 (Fusion) is not currently supported by snowplow_unified on 'postgres'"
 
 assert_fails_with \
-  "Redshift unsupported on dbt v2" \
-  "redshift_unsupported" \
-  "" \
-  "false" \
-  "Snowplow Error: dbt v2 (Fusion) is not currently supported by snowplow_unified on 'redshift'"
-
-assert_fails_with \
   "Databricks omitted target catalog with valid UC source" \
   "databricks_hive_default" \
   "unity_source_catalog" \
@@ -338,6 +331,11 @@ assert_passes \
 assert_passes \
   "BigQuery supported on dbt v2" \
   "bigquery_valid" \
+  ""
+
+assert_passes \
+  "Redshift supported on dbt v2" \
+  "redshift_valid" \
   ""
 
 echo "All dbt v2 guard checks passed."
