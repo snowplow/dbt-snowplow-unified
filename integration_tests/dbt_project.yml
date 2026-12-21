@@ -1,5 +1,5 @@
 name: snowplow_unified_integration_tests
-version: 1.1.0
+version: 1.2.0
 config-version: 2
 profile: integration_tests
 dispatch:
@@ -189,6 +189,16 @@ seeds:
           contexts_com_snowplowanalytics_snowplow_client_session_1_0_0: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar(65535)' }}"
           unstruct_event_com_snowplowanalytics_mobile_screen_view_1_0_0: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar(65535)' }}"
           contexts_com_snowplowanalytics_snowplow_geolocation_context_1_0_0: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar(65535)' }}"
+          contexts_nl_basjes_yauaa_context_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          contexts_com_snowplowanalytics_snowplow_mobile_context_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          contexts_com_snowplowanalytics_snowplow_ua_parser_context_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          contexts_com_snowplowanalytics_snowplow_browser_context_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          unstruct_event_com_snowplowanalytics_snowplow_consent_preferences_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          page_url: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          page_referrer: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          page_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          refr_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          useragent: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
       snowplow_unified_web_vital_events:
         +column_types:
           app_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
@@ -256,6 +266,7 @@ seeds:
           mkt_campaign: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           unstruct_event_com_snowplowanalytics_snowplow_consent_preferences_1_0_0: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           unstruct_event_com_snowplowanalytics_snowplow_cmp_visible_1_0_0: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
+          contexts_nl_basjes_yauaa_context_1_0_0: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
       snowplow_unified_screen_engagement_events:
         +column_types:
           app_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
@@ -409,6 +420,8 @@ seeds:
         +column_types:
           start_tstamp: timestamp
           end_tstamp: timestamp
+          first_page_url: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          first_page_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
           first_page_urlfragment: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           last_page_urlfragment: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
           last_page_urlquery: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
@@ -459,6 +472,10 @@ seeds:
       snowplow_unified_views_expected:
         +column_types:
           app_id: "{{ 'string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar' }}"
+          page_url: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          page_referrer: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          page_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
+          refr_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else ('string' if target.type in ['bigquery', 'databricks', 'spark'] else 'varchar') }}"
           horizontal_percentage_scrolled: float
           vertical_percentage_scrolled: float
           dvce_created_tstamp: timestamp
@@ -747,6 +764,9 @@ seeds:
             app_id: varchar
             start_tstamp: timestamp
             end_tstamp: timestamp
+            first_page_url: "{{ 'varchar(65535)' if target.type == 'redshift' else 'varchar' }}"
+            first_page_urlquery: "{{ 'varchar(65535)' if target.type == 'redshift' else 'varchar' }}"
+            cv_view_page_events: "{{ 'varchar(65535)' if target.type == 'redshift' else 'varchar' }}"
             first_page_urlfragment: varchar
             last_page_urlfragment: varchar
             refr_urlquery: varchar

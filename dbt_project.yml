@@ -1,5 +1,5 @@
 name: 'snowplow_unified'
-version: '1.1.0'
+version: '1.2.0'
 config-version: 2
 
 require-dbt-version: [">=1.10.6", "<3.0.0"]
@@ -157,7 +157,7 @@ on-run-start:
 # Update manifest table with last event consumed per sucessfully executed node/model
 on-run-end:
   - "{{ snowplow_utils.snowplow_incremental_post_hook(package_name='snowplow_unified', incremental_manifest_table_name='snowplow_unified_incremental_manifest', base_events_this_run_table_name='snowplow_unified_base_events_this_run', session_timestamp=var('snowplow__session_timestamp')) }}"
-  - "{{ snowplow_utils.grant_usage_on_schemas_built_into(var('snowplow__grant_schemas', true)) }}"
+  - "{{ snowplow_utils.grant_usage_on_schemas_built_into(var('snowplow__grant_schema_usage', true) and var('snowplow__grant_schemas', true)) }}"
 # Tag 'snowplow_unified_incremental' allows snowplow_incremental_post_hook to identify Snowplow models and add their last sucessfull collector_tstamp to the manifest.
 
 
