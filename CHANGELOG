@@ -1,3 +1,26 @@
+snowplow-unified 1.2.0 (2026-12-21)
+---------------------------------------
+
+## Summary
+This release adds Amazon Redshift support for dbt v2 (Fusion), including seamless incremental upgrades from existing dbt Core 1.x tables and manifests, and fixes two configuration issues affecting schema usage grants and mobile initial checks.
+
+## Features
+- Add Amazon Redshift support for dbt v2 (Fusion), updating the `snowplow_unified.check_dbt_v2_support` allowlist, macro docs, and README (#156).
+
+## Fixes
+- Honor `snowplow__grant_schema_usage` (in addition to legacy `snowplow__grant_schemas`) in the `on-run-end` schema grant hook so setting `snowplow__grant_schema_usage: false` reliably opts out of schema usage grants (#156).
+- Fix `context_existance_check` on Redshift and PostgreSQL when `snowplow__enable_mobile` and `snowplow__enable_initial_checks` are enabled to verify `snowplow__screen_view_events` instead of the optional `snowplow__screen_context` table (#156).
+- Skip executing `check_dbt_v2_support` during parse-time manifest resolution (`not execute`) and exclude ephemeral models from Databricks catalog destination checks (#156).
+
+## Under the hood
+- Add dbt v2 (Fusion) Redshift Serverless CI validation covering dbt Core 1.x → Fusion 2.x incremental upgrades with all-model manifest checkpoint assertions, idempotency, Core Web Vitals, web/mobile runs, and mobile screen engagement (#156).
+- Specify Redshift-only `varchar(65535)` `+column_types` for wide integration test CSV seeds, switch Redshift CI cleanup to an allowlisted exact-schema macro (`cleanup_redshift_ci`), and tighten CI job permissions and secret scoping (#156).
+
+## Upgrading
+- Update `snowplow-unified` to `1.2.0` in your `packages.yml` and run `dbt deps`.
+- **Existing dbt Core 1.x users on Amazon Redshift:** no full refresh or table rebuild is required — dbt v2 resumes incrementally from your existing derived tables and `snowplow_unified_incremental_manifest` checkpoints. Ensure your root `dbt_project.yml` keeps the `snowplow_utils` `dispatch` configuration. If your project contains custom CSV seeds with strings longer than 256 bytes, configure explicit `+column_types` (e.g. `varchar(65535)`) for Redshift.
+- **PostgreSQL, Spark, and Databricks legacy Hive Metastore users:** continue running `snowplow-unified` on dbt Core 1.x.
+
 snowplow-unified 1.1.0 (2026-12-18)
 ---------------------------------------
 
