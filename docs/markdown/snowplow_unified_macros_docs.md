@@ -192,7 +192,7 @@ A macro that checks if at least one of the platform enabling variables is valid 
 {% docs macro_check_dbt_v2_support %}
 {% raw %}
 
-An `on-run-start` guard macro that runs on dbt v2 (Fusion) and raises an actionable compiler error when targeting an unsupported warehouse (anything other than Snowflake, BigQuery, or Databricks) or Databricks configured with legacy `hive_metastore` / `spark_catalog` (in the profile, `snowplow__databricks_catalog`, or any enabled `snowplow_unified` model destination) instead of Unity Catalog. It is a no-op on dbt Core 1.x.
+An `on-run-start` guard macro that runs on dbt v2 (Fusion) and raises an actionable compiler error when targeting an unsupported warehouse (anything other than Snowflake, BigQuery, Databricks, or Redshift) or Databricks configured with legacy `hive_metastore` / `spark_catalog` (in the profile, `snowplow__databricks_catalog`, or any enabled non-ephemeral `snowplow_unified` model destination) instead of Unity Catalog. It is a no-op during parsing and on dbt Core 1.x.
 
 {% endraw %}
 {% enddocs %}

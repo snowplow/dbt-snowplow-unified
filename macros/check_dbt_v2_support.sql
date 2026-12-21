@@ -11,6 +11,11 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
 
 {% macro default__check_dbt_v2_support(manifest_relation=none) %}
 
+  {# Skip during parsing so ref(...) stays visible to dbt's dependency resolver without evaluating placeholder relations. #}
+  {% if not execute %}
+    {{ return('') }}
+  {% endif %}
+
   {% set dbt_major_version = dbt_version.split('.')[0] | int %}
 
   {% if dbt_major_version < 2 %}
@@ -40,10 +45,10 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
       {% set raw_target_catalog = '' %}
     {% endif %}
 
-    {% set target_catalog = raw_target_catalog | string | trim | replace('`', '') | replace('"', '') | trim | lower %}
+    {% set target_catalog = raw_target_catalog | string | trim | replace('`', '') | replace('"', '') | replace("'", '') | trim | lower %}
     {% set raw_source_catalog = var('snowplow__databricks_catalog', 'hive_metastore') %}
-    {% set source_catalog = (raw_source_catalog if raw_source_catalog is defined and raw_source_catalog is not none else '') | string | trim | replace('`', '') | replace('"', '') | trim | lower %}
-    {% set unsupported_catalogs = ['', 'none', 'hive_metastore', 'spark_catalog'] %}
+    {% set source_catalog = (raw_source_catalog if raw_source_catalog is defined and raw_source_catalog is not none else '') | string | trim | replace('`', '') | replace('"', '') | replace("'", '') | trim | lower %}
+    {% set unsupported_catalogs = ['', 'none', 'null', 'hive_metastore', 'spark_catalog'] %}
 
     {% if target_catalog in unsupported_catalogs or source_catalog in unsupported_catalogs %}
       {{ exceptions.raise_compiler_error(
@@ -56,23 +61,24 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
       ) }}
     {% endif %}
 
-    {# Validate the resolved destination catalog of the incremental manifest and all enabled snowplow_unified models,
-       catching model-level +database overrides or custom generate_database_name macros routing relations to legacy catalogs. #}
+    {# Validate the resolved destination catalog of the incremental manifest and all enabled non-ephemeral
+       snowplow_unified models, catching model-level +database overrides or custom generate_database_name
+       macros routing relations to legacy catalogs. #}
     {% set invalid_model_catalogs = [] %}
 
     {% if manifest_relation is not none %}
       {% set raw_manifest_catalog = manifest_relation.database if manifest_relation.database is defined and manifest_relation.database is not none else '' %}
-      {% set manifest_catalog = raw_manifest_catalog | string | trim | replace('`', '') | replace('"', '') | trim | lower %}
+      {% set manifest_catalog = raw_manifest_catalog | string | trim | replace('`', '') | replace('"', '') | replace("'", '') | trim | lower %}
       {% if manifest_catalog in unsupported_catalogs %}
         {% do invalid_model_catalogs.append('snowplow_unified_incremental_manifest (' ~ (manifest_catalog if manifest_catalog else 'unset') ~ ')') %}
       {% endif %}
     {% endif %}
 
-    {% if execute and graph is defined and graph.nodes is defined %}
+    {% if graph is defined and graph.nodes is defined %}
       {% for node in graph.nodes.values() | selectattr("resource_type", "equalto", "model") %}
-        {% if node.package_name == 'snowplow_unified' and node.config.enabled %}
+        {% if node.package_name == 'snowplow_unified' and node.config.enabled and node.config.materialized != 'ephemeral' %}
           {% set raw_node_catalog = node.database if node.database is defined and node.database is not none else '' %}
-          {% set node_catalog = raw_node_catalog | string | trim | replace('`', '') | replace('"', '') | trim | lower %}
+          {% set node_catalog = raw_node_catalog | string | trim | replace('`', '') | replace('"', '') | replace("'", '') | trim | lower %}
           {% if node_catalog in unsupported_catalogs %}
             {% set entry = node.name ~ ' (' ~ (node_catalog if node_catalog else 'unset') ~ ')' %}
             {% if entry not in invalid_model_catalogs %}
@@ -94,5 +100,7 @@ You may obtain a copy of the Snowplow Personal and Academic License Version 1.0 
       ) }}
     {% endif %}
   {% endif %}
+
+  {{ return('') }}
 
 {% endmacro %}

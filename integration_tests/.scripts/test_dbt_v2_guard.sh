@@ -106,13 +106,15 @@ if [ "$SKIP_DEPS" != "true" ]; then
   "$DBT_BIN" deps --profiles-dir "$TMP_DIR"
 fi
 
-echo "=== Guard test: verify on-run-start hook registration and ordering in manifest ==="
-PARSE_TARGET="$TMP_DIR/target_parse"
-"$DBT_BIN" parse --profiles-dir "$TMP_DIR" --target-path "$PARSE_TARGET" --target snowflake_valid
-python3 - "$PARSE_TARGET/manifest.json" <<'PY'
+for parse_target in snowflake_valid redshift_valid; do
+  echo "=== Guard test: verify on-run-start hook registration and ordering in manifest ($parse_target) ==="
+  PARSE_TARGET="$TMP_DIR/target_parse_$parse_target"
+  "$DBT_BIN" parse --profiles-dir "$TMP_DIR" --target-path "$PARSE_TARGET" --target "$parse_target"
+  python3 - "$PARSE_TARGET/manifest.json" "$parse_target" <<'PY'
 import json, pathlib, sys
 
 manifest = json.loads(pathlib.Path(sys.argv[1]).read_text())
+target_name = sys.argv[2]
 nodes = manifest.get("nodes", {})
 prefix = "operation.snowplow_unified.snowplow_unified-on-run-start-"
 on_run_start_ops = sorted(
@@ -138,8 +140,19 @@ for idx, expected_token in enumerate(expected_order):
 assert "ref('snowplow_unified_incremental_manifest')" in on_run_start_ops[1][2], (
     f"Expected check_dbt_v2_support hook to pass ref('snowplow_unified_incremental_manifest'), got: {on_run_start_ops[1][2]!r}"
 )
-print("PASS [on-run-start hook order]: " + " -> ".join(expected_order))
+
+end_prefix = "operation.snowplow_unified.snowplow_unified-on-run-end-"
+on_run_end_ops = [
+    node.get("raw_code") or ""
+    for key, node in nodes.items()
+    if key.startswith(end_prefix)
+]
+assert any("snowplow__grant_schema_usage" in code for code in on_run_end_ops), (
+    f"Expected on-run-end grant hook to honor snowplow__grant_schema_usage, got: {on_run_end_ops}"
+)
+print(f"PASS [on-run-start hook order & grant hook ({target_name})]: " + " -> ".join(expected_order))
 PY
+done
 
 CASE_NUM=0
 
@@ -166,7 +179,7 @@ assert_fails_with() {
     exit 1
   fi
 
-  if ! echo "$output" | grep -Fq "$expected_substring"; then
+  if [[ "$output" != *"$expected_substring"* ]]; then
     echo "FAIL [$label]: expected error containing: $expected_substring"
     echo "Actual output:"
     echo "$output"
@@ -187,7 +200,7 @@ assert_passes() {
 
   echo "=== Guard test (expect pass): $label ==="
   set +e
-  output=$(DATABRICKS_TEST_CATALOG="$catalog_env" "$DBT_BIN" run-operation snowplow_unified.check_dbt_v2_support --project-dir "$project_dir" --profiles-dir "$TMP_DIR" --target-path "$target_dir" --target "$target_name" 2>&1)
+  output=$(DATABRICKS_TEST_CATALOG="$catalog_env" DBT_ALLOW_EXPERIMENTAL_ADAPTERS="false" "$DBT_BIN" run-operation snowplow_unified.check_dbt_v2_support --project-dir "$project_dir" --profiles-dir "$TMP_DIR" --target-path "$target_dir" --target "$target_name" 2>&1)
   status=$?
   set -e
 
@@ -233,7 +246,7 @@ assert_fails_with \
   "postgres_unsupported" \
   "" \
   "true" \
-  "Snowplow Error: dbt v2 (Fusion) is not currently supported by snowplow_unified on 'postgres'"
+  "Snowplow Error: dbt v2 (Fusion) is not currently supported by snowplow_unified on 'postgres'. Supported warehouses on dbt v2 are Snowflake, BigQuery, Databricks (Unity Catalog only), and Redshift."
 
 assert_fails_with \
   "Databricks omitted target catalog with valid UC source" \
